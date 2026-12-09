@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Política de seguridad: solo permite cargar código y conectarse a los servicios que usa Vincular -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://wsafuvhblwezcknifruq.supabase.co; connect-src 'self' https://wsafuvhblwezcknifruq.supabase.co wss://wsafuvhblwezcknifruq.supabase.co https://api.emailjs.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Vincular</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1212,9 +1214,10 @@ tbody tr:hover td{background:#F8FDFB;}
 <div class="toast" id="toast"></div>
 
 <!-- ══ SUPABASE SDK ══════════════════════════════════════════════════════════ -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Versión fija: una actualización automática del CDN no puede romper ni alterar la app -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
 <!-- ══ EMAILJS SDK ════════════════════════════════════════════════════════════ -->
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3.12.1/dist/email.min.js" crossorigin="anonymous"></script>
 
 <script>
 // ════════════════════════════════════════════════════════════════════════════
@@ -1292,18 +1295,24 @@ const normSol = r => ({id:r.id,turnoId:r.turno_id,profesional:r.profesional,paci
   cambios:r.cambios||{},datosOriginales:r.datos_originales||{},estado:r.estado,notaAdmin:r.nota_admin||'',createdAt:r.created_at});
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
-function fmt(d){return d.toISOString().split('T')[0];}
+// Fecha local (no UTC): con toISOString() en Argentina después de las 21 hs "hoy" pasaba a ser mañana
+function fmt(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+// Limita una consulta de turnos a la misma sede del registro: los turnos se vinculan por nombre,
+// y sin esto un homónimo de otro centro se ve afectado (renombres, borrados)
+function mismaSede(q,sedeId){return sedeId?q.eq('sede_id',sedeId):q.is('sede_id',null);}
+function jsAttr(v){return esc(JSON.stringify(String(v??'')));} // texto seguro como argumento JS dentro de onclick="..."
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function initials(n){return n.split(' ').filter(Boolean).map(w=>w[0]).join('').substring(0,2).toUpperCase();}
 function fmtDate(s){const[y,m,d]=s.split('-');const mm=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];return `${parseInt(d)} ${mm[parseInt(m)-1]} ${y}`;}
-function stLabel(e){return{confirmado:'Confirmado',pendiente:'Pendiente',pendiente_confirmar:'Pend. confirmar',reprogramado:'Reprogramado',cancelado:'Cancelado'}[e]||e;}
+function stLabel(e){return{confirmado:'Confirmado',pendiente:'Pendiente',pendiente_confirmar:'Pend. confirmar',reprogramado:'Reprogramado',cancelado:'Cancelado'}[e]||esc(e);}
 function stClass(e){return{confirmado:'b-conf',pendiente:'b-pend',pendiente_confirmar:'b-pconf',reprogramado:'b-repr',cancelado:'b-canc'}[e]||'';}
 function stWC(e){return{pendiente:'ep',pendiente_confirmar:'ep',cancelado:'ec',reprogramado:'er'}[e]||'';}
 function avPal(n){return AV_PALETTES[n.charCodeAt(0)%AV_PALETTES.length];}
 function avUrl(n){return PACIENTES.find(x=>x.nombre===n)?.avatarUrl||PROFESIONALES.find(x=>x.nombre===n)?.avatarUrl||'';}
 function avDiv(n,sz=44,fs=14){
   const url=avUrl(n);const p=avPal(n);
-  if(url)return `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${p.bg} url('${url}') center/cover;flex-shrink:0;border:2px solid ${p.bg};"></div>`;
-  return `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${p.bg};color:${p.tx};display:flex;align-items:center;justify-content:center;font-size:${fs}px;font-weight:700;flex-shrink:0;">${initials(n)}</div>`;
+  if(url)return `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${p.bg} url('${esc(url)}') center/cover;flex-shrink:0;border:2px solid ${p.bg};"></div>`;
+  return `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${p.bg};color:${p.tx};display:flex;align-items:center;justify-content:center;font-size:${fs}px;font-weight:700;flex-shrink:0;">${esc(initials(n))}</div>`;
 }
 function previewAvatar(input,previewId,name=''){
   if(!input.files||!input.files[0])return;
@@ -1613,11 +1622,11 @@ function renderResumenHoy(){
 
   el.innerHTML=turnos.map(t=>`
     <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openTurnoModal('${t.id}')">
-      <div style="font-size:15px;font-weight:700;color:var(--primary-dark);min-width:46px;flex-shrink:0">${t.hora}</div>
+      <div style="font-size:15px;font-weight:700;color:var(--primary-dark);min-width:46px;flex-shrink:0">${esc(t.hora)}</div>
       ${avDiv(t.paciente,34,11)}
       <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600;color:var(--text-primary)">${t.paciente}</div>
-        <div style="font-size:11.5px;color:var(--text-secondary)">${t.profesional}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--text-primary)">${esc(t.paciente)}</div>
+        <div style="font-size:11.5px;color:var(--text-secondary)">${esc(t.profesional)}</div>
       </div>
       <span class="badge ${stClass(t.estado)}" style="flex-shrink:0">${stLabel(t.estado)}</span>
       <div style="font-size:12.5px;font-weight:700;color:var(--primary-dark);flex-shrink:0">$${t.importe.toLocaleString('es-AR')}</div>
@@ -1653,7 +1662,7 @@ function renderNotifStrip(){
     <div class="notif-item" onclick="markRead('${n.id}');renderNotifStrip()" style="cursor:pointer;${n.leida?'opacity:.6':''}">
       <div class="notif-dot ${n.leida?'':'info'}" style="${n.leida?'background:var(--text-muted)':''}"></div>
       <div class="notif-txt">
-        <div class="notif-msg">${n.mensaje}</div>
+        <div class="notif-msg">${esc(n.mensaje)}</div>
         <div class="notif-meta">${timeAgo(n.created_at)}</div>
       </div>
     </div>`).join('');
@@ -1726,7 +1735,7 @@ function renderCalendar(){
         <div class="week-dnum${isT?' today':''}${fer&&!isT?' holiday':''}">${d.getDate()}</div></div>
         <div class="week-body">${fer?`<div class="hol-pill">🎉 ${fer}</div>`:''}
         ${ts.map(t=>`<div class="w-appt ${stWC(t.estado)}" onclick="event.stopPropagation();openTurnoModal('${t.id}')">
-          <div class="w-appt-time">${t.hora}</div><div class="w-appt-name">${t.paciente.split(' ')[0]}</div></div>`).join('')}
+          <div class="w-appt-time">${esc(t.hora)}</div><div class="w-appt-name">${esc(t.paciente.split(' ')[0])}</div></div>`).join('')}
         </div></div>`;
     }).join('')}</div>`;
   }else{
@@ -1747,7 +1756,7 @@ function renderCalendar(){
         const noLab=!diaInfo.laboral;
         const blqProprio=DIAS_BLOQUEADOS.find(x=>x.fecha===s&&x.sede_id===currentSedeId);
         const blqClass=noLab?' nolab':'';
-        const blqMark=blqProprio?'<div class="mon-blq" title="'+blqProprio.motivo+'">🚫</div>':(noLab&&!fer?'<div class="mon-blq" title="'+diaInfo.motivo+'">·</div>':'');
+        const blqMark=blqProprio?'<div class="mon-blq" title="'+esc(blqProprio.motivo)+'">🚫</div>':(noLab&&!fer?'<div class="mon-blq" title="'+esc(diaInfo.motivo)+'">·</div>':'');
         return `<div class="mon-cell${o?' other':''}${blqClass}" onclick="openDayModal('${s}')" onmouseenter="showDashDayPop('${s}',this)" onmouseleave="hideDashDayPop()"><div class="mon-dnum${isT?' today':''}${fer&&!isT?' holiday':''}">${d.getDate()}</div>
           ${fer?`<div class="mon-hol">${fer}</div>`:''}${blqMark}${cnt>0?`<div class="mon-count">${cnt} turno${cnt>1?'s':''}</div>`:''}</div>`;
        }).join('')}</div>`;
@@ -1770,11 +1779,11 @@ function openDayModal(s){
   document.getElementById('diaBody').innerHTML=ts.length
     ?ts.map(t=>`
       <div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);">
-        <div style="font-size:15px;font-weight:700;color:var(--primary-dark);min-width:42px;flex-shrink:0">${t.hora}</div>
+        <div style="font-size:15px;font-weight:700;color:var(--primary-dark);min-width:42px;flex-shrink:0">${esc(t.hora)}</div>
         ${avDiv(t.paciente,34,11)}
         <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:600;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.paciente}</div>
-          <div style="font-size:11.5px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.profesional}</div>
+          <div style="font-size:13px;font-weight:600;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.paciente)}</div>
+          <div style="font-size:11.5px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.profesional)}</div>
         </div>
         <span class="badge ${stClass(t.estado)}">${stLabel(t.estado)}</span>
         <div style="font-size:12.5px;font-weight:700;color:var(--primary-dark);flex-shrink:0">$${t.importe.toLocaleString('es-AR')}</div>
@@ -1817,14 +1826,14 @@ function closeDayModal(){document.getElementById('moDia').classList.remove('open
 // ─── TABLA TURNOS ──────────────────────────────────────────────────────────────
 function populateProfFilter(){
   const ps=[...new Set(TURNOS.map(t=>t.profesional))].sort();
-  document.getElementById('fProf').innerHTML='<option value="">Todos los profesionales</option>'+ps.map(p=>`<option>${p}</option>`).join('');
+  document.getElementById('fProf').innerHTML='<option value="">Todos los profesionales</option>'+ps.map(p=>`<option>${esc(p)}</option>`).join('');
   const esps=[...new Set(PROFESIONALES.map(p=>p.especialidad).filter(Boolean))].sort();
-  document.getElementById('fEsp').innerHTML='<option value="">Todas las especialidades</option>'+esps.map(e=>`<option>${e}</option>`).join('');
+  document.getElementById('fEsp').innerHTML='<option value="">Todas las especialidades</option>'+esps.map(e=>`<option>${esc(e)}</option>`).join('');
 }
 function onEspecialidadChange(){
   const esp=document.getElementById('fEsp').value;
   const ps=esp?PROFESIONALES.filter(p=>p.especialidad===esp).map(p=>p.nombre).sort():[...new Set(TURNOS.map(t=>t.profesional))].sort();
-  document.getElementById('fProf').innerHTML='<option value="">Todos los profesionales</option>'+ps.map(p=>`<option>${p}</option>`).join('');
+  document.getElementById('fProf').innerHTML='<option value="">Todos los profesionales</option>'+ps.map(p=>`<option>${esc(p)}</option>`).join('');
   renderTable();
 }
 function renderKPIsTurnos(){
@@ -1872,8 +1881,8 @@ function renderTable(){
       }
     </div>`;
   document.getElementById('tblBody').innerHTML=fl.length?fl.map(t=>`
-    <tr><td><div class="td-pat">${avDiv(t.paciente,27,9)}${t.paciente}</div></td>
-    <td>${t.profesional}</td><td>${fmtDate(t.fecha)}</td><td>${t.hora}</td>
+    <tr><td><div class="td-pat">${avDiv(t.paciente,27,9)}${esc(t.paciente)}</div></td>
+    <td>${esc(t.profesional)}</td><td>${fmtDate(t.fecha)}</td><td>${esc(t.hora)}</td>
     <td class="td-imp">$${t.importe.toLocaleString('es-AR')}</td>
     <td><span class="badge ${stClass(t.estado)}">${stLabel(t.estado)}</span></td>
     <td>${acciones(t)}</td></tr>`).join('')
@@ -1886,7 +1895,7 @@ function filterDrop(type,q){
   const items=(isPac?PACIENTES:PROFESIONALES).filter(d=>d.nombre.toLowerCase().includes((q||'').toLowerCase()));
   const listEl=document.getElementById(isPac?'fPList':'fProList');
   listEl.innerHTML=items.length
-    ?items.map(d=>`<div class="sdrop-item" onclick="pickDrop('${type}','${d.id}')"><span>${d.nombre}</span><span class="sdrop-hint">${isPac?(d.obraSocial||''):d.especialidad}</span></div>`).join('')
+    ?items.map(d=>`<div class="sdrop-item" onclick="pickDrop('${type}','${d.id}')"><span>${esc(d.nombre)}</span><span class="sdrop-hint">${esc(isPac?(d.obraSocial||''):d.especialidad)}</span></div>`).join('')
     :'<div class="sdrop-empty">Sin resultados</div>';
   listEl.classList.add('open');
 }
@@ -1900,6 +1909,7 @@ function pickDrop(type,id){
     document.getElementById('fProInput').value=p.nombre;
     document.getElementById('fProList').classList.remove('open');
     if(!document.getElementById('fI').value)document.getElementById('fI').value=p.tarifa;
+    buildTimePicker(document.getElementById('fH').value);
   }
 }
 document.addEventListener('click',e=>{
@@ -2041,7 +2051,7 @@ function renderKPIsPacientes(){
   const total=PACIENTES.length;
   const activos=PACIENTES.filter(p=>nombresActivos.has(p.nombre)).length;
   const baja=total-activos;
-  const mesActual=hoy.toISOString().slice(0,7);
+  const mesActual=fmt(hoy).slice(0,7);
   const nuevos=PACIENTES.filter(p=>p.fechaAlta&&p.fechaAlta.slice(0,7)===mesActual).length;
   const kpis=[
     {label:'Total de pacientes',val:total,note:'Histórico',ico:'👥',bg:'#F1F6F3'},
@@ -2067,9 +2077,9 @@ function renderPacientes(){
     const edad=calcEdad(p.fechaNac);const pal=avPal(p.nombre);
     return `<div class="pcard" onclick="openDrawer('pac','${p.id}')">
       <div class="pcard-top">
-        <div class="pcard-av" style="background:${pal.bg};color:${pal.tx}">${initials(p.nombre)}</div>
-        <div><div class="pcard-name">${p.nombre}</div>
-        <div class="pcard-sub">${edad?edad+' años · ':''} ${p.obraSocial||'Particular'}</div></div>
+        <div class="pcard-av" style="background:${pal.bg};color:${pal.tx}">${esc(initials(p.nombre))}</div>
+        <div><div class="pcard-name">${esc(p.nombre)}</div>
+        <div class="pcard-sub">${edad?edad+' años · ':''} ${esc(p.obraSocial||'Particular')}</div></div>
       </div>
       <hr class="pcard-divider">
       <div class="pcard-meta">
@@ -2083,7 +2093,7 @@ function openPacienteModal(id,prefill){
   editPacId=id||null;
   document.getElementById('mdPacTitle').textContent=id?'Editar Paciente':'Nuevo Paciente';
   const selPro=document.getElementById('pProfAsignado');
-  selPro.innerHTML='<option value="">Sin asignar</option>'+PROFESIONALES.map(p=>`<option value="${p.nombre}">${p.nombre}</option>`).join('');
+  selPro.innerHTML='<option value="">Sin asignar</option>'+PROFESIONALES.map(p=>`<option value="${esc(p.nombre)}">${esc(p.nombre)}</option>`).join('');
   const prev=document.getElementById('pAvatarPrev');
   document.getElementById('pAvatarFile').value='';
   if(id){
@@ -2129,12 +2139,12 @@ async function savePaciente(){
     profesional_asignado:document.getElementById('pProfAsignado').value,avatar_url:avatarUrl};
   try{
     if(editPacId){
-      const oldNom=PACIENTES.find(p=>p.id===editPacId)?.nombre;
+      const oldPac=PACIENTES.find(p=>p.id===editPacId);const oldNom=oldPac?.nombre;const oldSede=oldPac?.sede_id||null;
       const{error}=await db.from('pacientes').update(payload).eq('id',editPacId);
       if(error)throw error;
       const i=PACIENTES.findIndex(p=>p.id===editPacId);
       PACIENTES[i]={...PACIENTES[i],...normPac({id:editPacId,...payload,fecha_nac:payload.fecha_nac,obra_social:payload.obra_social,profesional_asignado:payload.profesional_asignado,avatar_url:avatarUrl})};
-      if(oldNom&&oldNom!==nom){TURNOS.forEach(t=>{if(t.paciente===oldNom)t.paciente=nom;});await db.from('turnos').update({paciente:nom}).eq('paciente',oldNom);}
+      if(oldNom&&oldNom!==nom){TURNOS.forEach(t=>{if(t.paciente===oldNom&&(t.sede_id||null)===oldSede)t.paciente=nom;});await mismaSede(db.from('turnos').update({paciente:nom}).eq('paciente',oldNom),oldSede);}
       toast('✓ Paciente actualizado');
     }else{
       const{data:row,error}=await db.from('pacientes').insert(payload).select().single();
@@ -2149,15 +2159,18 @@ async function savePaciente(){
 }
 
 async function delPaciente(id){
-  if(!confirm('¿Eliminar este paciente? También se eliminarán sus turnos.'))return;
   const p=PACIENTES.find(x=>x.id===id);
-  const[r1,r2]=await Promise.all([
-    db.from('pacientes').delete().eq('id',id),
-    db.from('turnos').delete().eq('paciente',p.nombre),
-  ]);
-  if(r1.error||r2.error){toast('❌ Error al eliminar',true);return;}
+  if(!p)return;
+  const delSede=t=>t.paciente===p.nombre&&(t.sede_id||null)===(p.sede_id||null);
+  const nTur=TURNOS.filter(delSede).length;
+  if(!confirm(`¿Eliminar a ${p.nombre}?${nTur?`\n\nTambién se eliminarán sus ${nTur} turno${nTur>1?'s':''}.`:''}\n\nEsta acción no se puede deshacer.`))return;
+  // Primero los turnos (solo de la misma sede), después el paciente: si falla el primer paso no queda nada a medias
+  const r2=await mismaSede(db.from('turnos').delete().eq('paciente',p.nombre),p.sede_id);
+  if(r2.error){toast('❌ Error al eliminar los turnos',true);return;}
+  const r1=await db.from('pacientes').delete().eq('id',id);
+  if(r1.error){toast('❌ Error al eliminar el paciente',true);TURNOS=TURNOS.filter(t=>!delSede(t));return;}
   PACIENTES=PACIENTES.filter(x=>x.id!==id);
-  TURNOS=TURNOS.filter(t=>t.paciente!==p.nombre);
+  TURNOS=TURNOS.filter(t=>!delSede(t));
   closeDrawer();renderPacientes();toast('🗑️ Paciente eliminado');
   renderDash();
 }
@@ -2174,11 +2187,11 @@ function renderProfesionales(){
     const pacs=new Set(ts.map(t=>t.paciente)).size;const pal=avPal(p.nombre);
     return `<div class="pcard" onclick="openDrawer('pro','${p.id}')">
       <div class="pcard-top">
-        <div class="pcard-av" style="background:${pal.bg};color:${pal.tx}">${initials(p.nombre)}</div>
-        <div><div class="pcard-name">${p.nombre}</div><div class="pcard-sub">${p.especialidad}</div></div>
+        <div class="pcard-av" style="background:${pal.bg};color:${pal.tx}">${esc(initials(p.nombre))}</div>
+        <div><div class="pcard-name">${esc(p.nombre)}</div><div class="pcard-sub">${esc(p.especialidad)}</div></div>
       </div>
       <div style="margin-bottom:12px;display:flex;gap:6px;flex-wrap:wrap">
-        <span class="spec-badge">${p.especialidad}</span>
+        <span class="spec-badge">${esc(p.especialidad)}</span>
         <span style="display:inline-flex;padding:3px 9px;border-radius:20px;font-size:10.5px;font-weight:600;background:#F0FAF7;color:#0F6E56">$${p.tarifa.toLocaleString('es-AR')}/ses.</span>
       </div>
       <hr class="pcard-divider">
@@ -2237,11 +2250,20 @@ async function saveProfesional(){
     disponibilidad:document.getElementById('prDisponibilidad').value.trim(),notas:document.getElementById('prNotas').value.trim(),avatar_url:avatarUrl};
   try{
     if(editProId){
-      const oldNom=PROFESIONALES.find(p=>p.id===editProId)?.nombre;
+      const oldPro=PROFESIONALES.find(p=>p.id===editProId);const oldNom=oldPro?.nombre;const oldSede=oldPro?.sede_id||null;
       const{error}=await db.from('profesionales').update(payload).eq('id',editProId);
       if(error)throw error;
       const i=PROFESIONALES.findIndex(p=>p.id===editProId);PROFESIONALES[i]={...PROFESIONALES[i],...normPro({id:editProId,...payload,avatar_url:avatarUrl})};
-      if(oldNom&&oldNom!==nom){TURNOS.forEach(t=>{if(t.profesional===oldNom)t.profesional=nom;});await db.from('turnos').update({profesional:nom}).eq('profesional',oldNom);}
+      if(oldNom&&oldNom!==nom){
+        const enSede=x=>(x.sede_id||null)===oldSede;
+        TURNOS.forEach(t=>{if(t.profesional===oldNom&&enSede(t))t.profesional=nom;});
+        PACIENTES.forEach(x=>{if(x.profesionalAsignado===oldNom&&enSede(x))x.profesionalAsignado=nom;});
+        // También los pacientes asignados: antes quedaban apuntando al nombre viejo
+        await Promise.all([
+          mismaSede(db.from('turnos').update({profesional:nom}).eq('profesional',oldNom),oldSede),
+          mismaSede(db.from('pacientes').update({profesional_asignado:nom}).eq('profesional_asignado',oldNom),oldSede),
+        ]);
+      }
       if(!isAdmin&&currentProfesional?.id===editProId)currentProfesional={...currentProfesional,...normPro({id:editProId,...payload,avatar_url:avatarUrl})};
       toast('✓ Perfil actualizado');
     }else{
@@ -2257,7 +2279,13 @@ async function saveProfesional(){
 }
 
 async function delProfesional(id){
-  if(!confirm('¿Eliminar este profesional?'))return;
+  const pr=PROFESIONALES.find(x=>x.id===id);
+  if(!pr)return;
+  const enSede=x=>(x.sede_id||null)===(pr.sede_id||null);
+  const futuros=TURNOS.filter(t=>t.profesional===pr.nombre&&enSede(t)&&t.fecha>=TSTR&&t.estado!=='cancelado').length;
+  if(futuros){toast(`⚠️ ${pr.nombre} tiene ${futuros} turno${futuros>1?'s':''} próximos. Reasignalos o cancelalos antes de eliminarlo.`,true);return;}
+  const asignados=PACIENTES.filter(x=>x.profesionalAsignado===pr.nombre&&enSede(x)).length;
+  if(!confirm(`¿Eliminar a ${pr.nombre}?${asignados?`\n\nTiene ${asignados} paciente${asignados>1?'s':''} asignado${asignados>1?'s':''}, que van a quedar sin profesional.`:''}\n\nEsta acción no se puede deshacer.`))return;
   const{error}=await db.from('profesionales').delete().eq('id',id);
   if(error){toast('❌ Error al eliminar',true);return;}
   PROFESIONALES=PROFESIONALES.filter(x=>x.id!==id);
@@ -2280,14 +2308,14 @@ function buildPacienteDrawer(id){
   const edad=calcEdad(p.fechaNac);const pal=avPal(p.nombre);
   return `
     <div class="dw-hdr">
-      <div class="dw-av" style="background:${pal.bg};color:${pal.tx}">${initials(p.nombre)}</div>
-      <div class="dw-info"><div class="dw-name">${p.nombre}</div>
-        <div class="dw-sub">${edad?`<span>🎂 ${edad} años</span>`:''}${p.obraSocial?`<span>🏥 ${p.obraSocial}</span>`:''}${ts[0]?`<span>📅 Último: ${fmtDate(ts[0].fecha)}</span>`:''}</div>
+      <div class="dw-av" style="background:${pal.bg};color:${pal.tx}">${esc(initials(p.nombre))}</div>
+      <div class="dw-info"><div class="dw-name">${esc(p.nombre)}</div>
+        <div class="dw-sub">${edad?`<span>🎂 ${edad} años</span>`:''}${p.obraSocial?`<span>🏥 ${esc(p.obraSocial)}</span>`:''}${ts[0]?`<span>📅 Último: ${fmtDate(ts[0].fecha)}</span>`:''}</div>
       </div>
       <button class="dw-close" onclick="closeDrawer()">×</button>
     </div>
     <div class="dw-actions">
-      <button class="btn btn-primary btn-sm" onclick="closeDrawer();openTurnoModal(null,'${p.nombre.replace(/'/g,"\\'")}',null)">
+      <button class="btn btn-primary btn-sm" onclick="closeDrawer();openTurnoModal(null,${jsAttr(p.nombre)},null)">
         <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>Nuevo Turno
       </button>
       <button class="btn btn-outline btn-sm" onclick="closeDrawer();openPacienteModal('${id}')">✏️ Editar</button>
@@ -2303,17 +2331,17 @@ function buildPacienteDrawer(id){
       </div>
       <div class="dw-sec"><div class="dw-sec-title">Datos del paciente</div>
         <div class="info-grid">
-          <div class="info-item"><div class="info-label">Teléfono</div><div class="info-val">${p.tel||'—'}</div></div>
-          <div class="info-item"><div class="info-label">Email</div><div class="info-val">${p.email||'—'}</div></div>
+          <div class="info-item"><div class="info-label">Teléfono</div><div class="info-val">${esc(p.tel||'—')}</div></div>
+          <div class="info-item"><div class="info-label">Email</div><div class="info-val">${esc(p.email||'—')}</div></div>
           <div class="info-item"><div class="info-label">Fecha de nacimiento</div><div class="info-val">${p.fechaNac?fmtDate(p.fechaNac):'—'}</div></div>
-          <div class="info-item"><div class="info-label">Obra social</div><div class="info-val">${p.obraSocial||'Particular'}</div></div>
-          <div class="info-item full"><div class="info-label">Dirección</div><div class="info-val">${p.direccion||'—'}</div></div>
-          ${p.notas?`<div class="info-item full"><div class="info-label">Notas internas</div><div class="info-val">${p.notas}</div></div>`:''}
+          <div class="info-item"><div class="info-label">Obra social</div><div class="info-val">${esc(p.obraSocial||'Particular')}</div></div>
+          <div class="info-item full"><div class="info-label">Dirección</div><div class="info-val">${esc(p.direccion||'—')}</div></div>
+          ${p.notas?`<div class="info-item full"><div class="info-label">Notas internas</div><div class="info-val">${esc(p.notas)}</div></div>`:''}
         </div>
       </div>
       ${ts.length?`<div class="dw-sec"><div class="dw-sec-title">Historial de turnos</div>
         <div class="dw-tbl tbl-wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Profesional</th><th>Estado</th><th>Importe</th></tr></thead>
-        <tbody>${ts.slice(0,8).map(t=>`<tr><td>${fmtDate(t.fecha)}</td><td>${t.hora}</td><td>${t.profesional.split(' ').slice(-1)[0]}</td>
+        <tbody>${ts.slice(0,8).map(t=>`<tr><td>${fmtDate(t.fecha)}</td><td>${esc(t.hora)}</td><td>${esc(t.profesional.split(' ').slice(-1)[0])}</td>
           <td><span class="badge ${stClass(t.estado)}" style="font-size:9.5px">${stLabel(t.estado)}</span></td>
           <td style="font-weight:600;color:var(--primary-dark)">$${t.importe.toLocaleString('es-AR')}</td></tr>`).join('')}
         </tbody></table></div>
@@ -2331,14 +2359,14 @@ function buildProfesionalDrawer(id){
   const prox=ts.filter(t=>t.fecha>=TSTR).slice(0,6);
   return `
     <div class="dw-hdr">
-      <div class="dw-av" style="background:${pal.bg};color:${pal.tx}">${initials(p.nombre)}</div>
-      <div class="dw-info"><div class="dw-name">${p.nombre}</div>
-        <div class="dw-sub"><span class="spec-badge">${p.especialidad}</span>${p.matricula?`<span style="font-size:11.5px;color:var(--text-muted)">${p.matricula}</span>`:''}</div>
+      <div class="dw-av" style="background:${pal.bg};color:${pal.tx}">${esc(initials(p.nombre))}</div>
+      <div class="dw-info"><div class="dw-name">${esc(p.nombre)}</div>
+        <div class="dw-sub"><span class="spec-badge">${esc(p.especialidad)}</span>${p.matricula?`<span style="font-size:11.5px;color:var(--text-muted)">${esc(p.matricula)}</span>`:''}</div>
       </div>
       <button class="dw-close" onclick="closeDrawer()">×</button>
     </div>
     <div class="dw-actions">
-      <button class="btn btn-primary btn-sm" onclick="closeDrawer();openTurnoModal(null,null,'${p.nombre.replace(/'/g,"\\'")}')">
+      <button class="btn btn-primary btn-sm" onclick="closeDrawer();openTurnoModal(null,null,${jsAttr(p.nombre)})">
         <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>Nuevo Turno
       </button>
       <button class="btn btn-outline btn-sm" onclick="closeDrawer();openProfesionalModal('${id}')">✏️ Editar</button>
@@ -2354,17 +2382,17 @@ function buildProfesionalDrawer(id){
       </div>
       <div class="dw-sec"><div class="dw-sec-title">Datos del profesional</div>
         <div class="info-grid">
-          <div class="info-item"><div class="info-label">Teléfono</div><div class="info-val">${p.tel||'—'}</div></div>
-          <div class="info-item"><div class="info-label">Email</div><div class="info-val">${p.email||'—'}</div></div>
+          <div class="info-item"><div class="info-label">Teléfono</div><div class="info-val">${esc(p.tel||'—')}</div></div>
+          <div class="info-item"><div class="info-label">Email</div><div class="info-val">${esc(p.email||'—')}</div></div>
           <div class="info-item"><div class="info-label">Tarifa por sesión</div><div class="info-val">$${p.tarifa.toLocaleString('es-AR')}</div></div>
-          <div class="info-item"><div class="info-label">Matrícula</div><div class="info-val">${p.matricula||'—'}</div></div>
-          <div class="info-item full"><div class="info-label">Disponibilidad</div><div class="info-val">${p.disponibilidad||'—'}</div></div>
-          ${p.notas?`<div class="info-item full"><div class="info-label">Notas</div><div class="info-val">${p.notas}</div></div>`:''}
+          <div class="info-item"><div class="info-label">Matrícula</div><div class="info-val">${esc(p.matricula||'—')}</div></div>
+          <div class="info-item full"><div class="info-label">Disponibilidad</div><div class="info-val">${esc(p.disponibilidad||'—')}</div></div>
+          ${p.notas?`<div class="info-item full"><div class="info-label">Notas</div><div class="info-val">${esc(p.notas)}</div></div>`:''}
         </div>
       </div>
       ${prox.length?`<div class="dw-sec"><div class="dw-sec-title">Próximos turnos asignados</div>
         <div class="dw-tbl tbl-wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Paciente</th><th>Estado</th><th>Importe</th></tr></thead>
-        <tbody>${prox.map(t=>`<tr><td>${fmtDate(t.fecha)}</td><td>${t.hora}</td><td>${t.paciente}</td>
+        <tbody>${prox.map(t=>`<tr><td>${fmtDate(t.fecha)}</td><td>${esc(t.hora)}</td><td>${esc(t.paciente)}</td>
           <td><span class="badge ${stClass(t.estado)}" style="font-size:9.5px">${stLabel(t.estado)}</span></td>
           <td style="font-weight:600;color:var(--primary-dark)">$${t.importe.toLocaleString('es-AR')}</td></tr>`).join('')}
         </tbody></table></div>
@@ -2374,13 +2402,13 @@ function buildProfesionalDrawer(id){
 
 // ─── FINANCIERO ──────────────────────────────────────────────────────────────
 function renderFin(){
-  const mesActual=new Date().toISOString().slice(0,7);
+  const mesActual=fmt(new Date()).slice(0,7);
   const delMes=t=>t.fecha.slice(0,7)===mesActual;
   const comp=TURNOS.filter(t=>t.estado==='confirmado'&&delMes(t));
   const total=comp.reduce((s,t)=>s+t.importe,0);
   const byProf={};comp.forEach(t=>{byProf[t.profesional]=(byProf[t.profesional]||0)+t.importe;});
   const rows=Object.entries(byProf).sort((a,b)=>b[1]-a[1]).map(([p,v])=>`
-    <tr><td><div class="td-pat">${avDiv(p,27,9)}${p}</div></td>
+    <tr><td><div class="td-pat">${avDiv(p,27,9)}${esc(p)}</div></td>
     <td>${comp.filter(t=>t.profesional===p).length}</td>
     <td class="td-imp">$${v.toLocaleString('es-AR')}</td></tr>`).join('');
   document.getElementById('finContent').innerHTML=`
@@ -2402,7 +2430,7 @@ function renderAgenda(){
   if(!isAdmin){
     if(currentProfesional) base=TURNOS.filter(t=>t.profesional===currentProfesional.nombre);
     else{
-      document.getElementById('agendaContent').innerHTML=`<div class="empty"><div class="empty-ico">⚠️</div><div class="empty-txt" style="color:var(--s-canc-tx)">Tu email de acceso no coincide con ningún profesional registrado.<br><br>Pedile al administrador que verifique que el email en tu ficha sea exactamente: <strong>${currentUser?.email||''}</strong></div></div>`;
+      document.getElementById('agendaContent').innerHTML=`<div class="empty"><div class="empty-ico">⚠️</div><div class="empty-txt" style="color:var(--s-canc-tx)">Tu email de acceso no coincide con ningún profesional registrado.<br><br>Pedile al administrador que verifique que el email en tu ficha sea exactamente: <strong>${esc(currentUser?.email||'')}</strong></div></div>`;
       return;
     }
   }
@@ -2421,7 +2449,7 @@ function renderAgenda(){
     ?`<div style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px">
         <span style="font-size:18px">⏰</span>
         <div><div style="font-size:13px;font-weight:600;color:#92400E">${vencidos.length} turno${vencidos.length>1?'s':''} sin confirmar superaron las 24hs</div>
-        <div style="font-size:11.5px;color:#B45309;margin-top:2px">${vencidos.map(t=>t.paciente).join(', ')}</div></div>
+        <div style="font-size:11.5px;color:#B45309;margin-top:2px">${esc(vencidos.map(t=>t.paciente).join(', '))}</div></div>
       </div>`:'';
   if(!ts.length){el.innerHTML=bannerVenc+'<div class="empty"><div class="empty-ico">📅</div><div class="empty-txt">No hay turnos próximos</div></div>';return;}
   el.innerHTML=bannerVenc+Object.entries(byDate).slice(0,21).map(([fecha,turnos])=>`
@@ -2429,12 +2457,12 @@ function renderAgenda(){
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border)">${fmtDate(fecha)}${FERIADOS[fecha]?' · 🎉 '+FERIADOS[fecha]:''} <span style="color:var(--primary)">${fecha===TSTR?'· HOY':''}</span></div>
       ${turnos.map(t=>`
         <div style="display:flex;align-items:center;gap:12px;background:#fff;border-radius:10px;border:1px solid var(--border);padding:12px 16px;margin-bottom:6px">
-          <div style="font-size:16px;font-weight:700;color:var(--primary-dark);min-width:44px;flex-shrink:0">${t.hora}</div>
+          <div style="font-size:16px;font-weight:700;color:var(--primary-dark);min-width:44px;flex-shrink:0">${esc(t.hora)}</div>
           ${avDiv(t.paciente,36,12)}
           <div style="flex:1;min-width:0">
-            <div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${t.paciente}</div>
-            ${isAdmin?`<div style="font-size:11.5px;color:var(--text-secondary)">${t.profesional}</div>`:''}
-            ${t.notas?`<div style="font-size:11.5px;color:var(--text-muted)">📝 ${t.notas}</div>`:''}
+            <div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${esc(t.paciente)}</div>
+            ${isAdmin?`<div style="font-size:11.5px;color:var(--text-secondary)">${esc(t.profesional)}</div>`:''}
+            ${t.notas?`<div style="font-size:11.5px;color:var(--text-muted)">📝 ${esc(t.notas)}</div>`:''}
           </div>
           <span class="badge ${stClass(t.estado)}">${stLabel(t.estado)}</span>
           <div style="font-size:13px;font-weight:700;color:var(--primary-dark);flex-shrink:0">$${t.importe.toLocaleString('es-AR')}</div>
@@ -2462,11 +2490,11 @@ function renderUsuarios(){
     <div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--border)">
       ${avDiv(p.nombre,38,13)}
       <div style="flex:1;min-width:0">
-        <div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${p.nombre}</div>
-        <div style="font-size:11.5px;color:var(--text-secondary)">${p.especialidad}</div>
+        <div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${esc(p.nombre)}</div>
+        <div style="font-size:11.5px;color:var(--text-secondary)">${esc(p.especialidad)}</div>
       </div>
       <div style="font-size:12px;color:${p.email?'var(--text-secondary)':'var(--text-muted)'};text-align:right">
-        <div>${p.email||'Sin email registrado'}</div>
+        <div>${esc(p.email||'Sin email registrado')}</div>
         <div style="font-size:10.5px;margin-top:2px;display:flex;align-items:center;gap:4px;justify-content:flex-end">
           <div style="width:7px;height:7px;border-radius:50%;background:${p.email?'#22C55E':'#D1D5DB'}"></div>
           ${p.email?'Con acceso posible':'Sin acceso'}
@@ -2513,7 +2541,7 @@ function renderNotifPanel(){
   if(!NOTIFICACIONES.length){el.innerHTML='<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px">Sin notificaciones</div>';return;}
   el.innerHTML=NOTIFICACIONES.map(n=>`
     <div style="padding:12px 16px;border-bottom:1px solid var(--border);background:${n.leida?'#fff':'var(--primary-xlight)'};cursor:pointer" onclick="markRead('${n.id}')">
-      <div style="font-size:12.5px;font-weight:${n.leida?400:600};color:var(--text-primary);line-height:1.4">${n.mensaje}</div>
+      <div style="font-size:12.5px;font-weight:${n.leida?400:600};color:var(--text-primary);line-height:1.4">${esc(n.mensaje)}</div>
       <div style="font-size:10.5px;color:var(--text-muted);margin-top:3px">${new Date(n.created_at).toLocaleString('es-AR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
     </div>`).join('');
 }
@@ -2818,14 +2846,14 @@ async function renderSolicitudesPublicas(){
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
         <div style="display:flex;align-items:center;gap:10px">
           ${avDiv(nombreCompleto,34,11)}
-          <div><div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${nombreCompleto} <span style="font-weight:400;color:var(--text-muted)">· ${s.edad||'—'} años</span></div>
-          <div style="font-size:11.5px;color:var(--text-secondary)">${s.dia_preferido||'—'} ${s.hora_preferido||''} · ${s.modalidad||''} · ${s.frecuencia||''}</div></div>
+          <div><div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${esc(nombreCompleto)} <span style="font-weight:400;color:var(--text-muted)">· ${esc(s.edad||'—')} años</span></div>
+          <div style="font-size:11.5px;color:var(--text-secondary)">${esc(s.dia_preferido||'—')} ${esc(s.hora_preferido||'')} · ${esc(s.modalidad||'')} · ${esc(s.frecuencia||'')}</div></div>
         </div>
         <span style="background:${st.bg};color:${st.tx};font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:20px;flex-shrink:0">${st.lbl}</span>
       </div>
       <div style="background:var(--primary-xlight);border-radius:8px;padding:10px 12px;font-size:12.5px;color:var(--text-secondary);margin-bottom:12px">
-        <div><b>WhatsApp:</b> ${s.whatsapp}${s.ya_hizo_terapia?' · Ya hizo terapia antes':''}</div>
-        ${s.motivo?`<div style="margin-top:4px"><b>Motivo:</b> ${s.motivo}</div>`:''}
+        <div><b>WhatsApp:</b> ${esc(s.whatsapp)}${s.ya_hizo_terapia?' · Ya hizo terapia antes':''}</div>
+        ${s.motivo?`<div style="margin-top:4px"><b>Motivo:</b> ${esc(s.motivo)}</div>`:''}
       </div>
       ${s.estado==='descartado'?'':`
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -2873,18 +2901,18 @@ async function renderSolicitudes(){
     const t=TURNOS.find(x=>x.id===s.turnoId);
     const cambiosHtml=Object.entries(s.cambios).map(([k,v])=>`
       <div style="display:flex;gap:8px;font-size:12px">
-        <span style="color:var(--text-muted);text-transform:capitalize;min-width:50px">${k}:</span>
-        <span style="color:var(--text-secondary);text-decoration:line-through">${s.datosOriginales[k]||'—'}</span>
+        <span style="color:var(--text-muted);text-transform:capitalize;min-width:50px">${esc(k)}:</span>
+        <span style="color:var(--text-secondary);text-decoration:line-through">${esc(s.datosOriginales[k]||'—')}</span>
         <span>→</span>
-        <span style="color:var(--text-primary);font-weight:600">${v}</span>
+        <span style="color:var(--text-primary);font-weight:600">${esc(v)}</span>
       </div>`).join('');
     const st=stSol[s.estado]||stSol.pendiente;
     return `<div style="background:#fff;border-radius:12px;border:1px solid var(--border);padding:18px;margin-bottom:10px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
         <div style="display:flex;align-items:center;gap:10px">
           ${avDiv(s.paciente,34,11)}
-          <div><div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${s.paciente}</div>
-          <div style="font-size:11.5px;color:var(--text-secondary)">${s.profesional}${t?` · ${fmtDate(t.fecha)} ${t.hora}`:''}</div></div>
+          <div><div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${esc(s.paciente)}</div>
+          <div style="font-size:11.5px;color:var(--text-secondary)">${esc(s.profesional)}${t?` · ${fmtDate(t.fecha)} ${esc(t.hora)}`:''}</div></div>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
           <span style="background:${st.bg};color:${st.tx};font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:20px">${st.lbl}</span>
@@ -2892,7 +2920,7 @@ async function renderSolicitudes(){
         </div>
       </div>
       <div style="background:var(--primary-xlight);border-radius:8px;padding:10px 12px;margin-bottom:${s.estado==='pendiente'?12:0}px;display:flex;flex-direction:column;gap:5px">${cambiosHtml}</div>
-      ${s.notaAdmin?`<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:${s.estado==='pendiente'?12:0}px">📝 ${s.notaAdmin}</div>`:''}
+      ${s.notaAdmin?`<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:${s.estado==='pendiente'?12:0}px">📝 ${esc(s.notaAdmin)}</div>`:''}
       ${s.estado==='pendiente'?`<div style="display:flex;gap:8px">
         <button class="btn btn-primary btn-sm" onclick="approveSolicitud('${s.id}')">✓ Aprobar</button>
         <button class="btn btn-danger btn-sm" onclick="rejectSolicitud('${s.id}')">✕ Rechazar</button>
@@ -2907,8 +2935,9 @@ async function renderSolicitudes(){
 
 // ─── TIME PICKER ─────────────────────────────────────────────────────────────
 const TURNO_DUR=40;
-function getOcupados(fecha,excludeId){
-  return TURNOS.filter(t=>t.fecha===fecha&&t.id!==excludeId&&t.estado!=='cancelado').map(t=>{
+function getOcupados(fecha,excludeId,profesional){
+  // Solo cuentan los turnos del profesional elegido: en un centro con varios licenciados cada uno tiene su propia agenda
+  return TURNOS.filter(t=>t.fecha===fecha&&t.id!==excludeId&&t.estado!=='cancelado'&&(!profesional||t.profesional===profesional)).map(t=>{
     const p=t.hora.replace('hs','').replace('h','').trim().split(':');
     return parseInt(p[0])*60+(parseInt(p[1])||0);
   }).filter(m=>!isNaN(m));
@@ -2979,7 +3008,8 @@ async function toggleDiaBloqueado(fechaStr){
 let _pickerH=null;
 function buildTimePicker(preselect){
   const fecha=document.getElementById('fF').value;
-  const ocup=getOcupados(fecha,editTurnoId);
+  const profesional=document.getElementById('fProInput').value.trim();
+  const ocup=getOcupados(fecha,editTurnoId,profesional);
   _pickerH=null;
   document.getElementById('fH').value='';
   document.getElementById('minuteRow').style.display='none';
@@ -2988,7 +3018,7 @@ function buildTimePicker(preselect){
   // Verificar si el día está bloqueado o no es laboral
   const diaInfo=fecha?checkDiaLaboral(fecha):{laboral:true};
   if(fecha&&!diaInfo.laboral){
-    hWrap.innerHTML=`<div style="grid-column:1/-1;padding:12px;background:var(--hol-bg);color:var(--hol-tx);border-radius:8px;font-size:13px;font-weight:500;text-align:center">🚫 Día no laborable: ${diaInfo.motivo}</div>`;
+    hWrap.innerHTML=`<div style="grid-column:1/-1;padding:12px;background:var(--hol-bg);color:var(--hol-tx);border-radius:8px;font-size:13px;font-weight:500;text-align:center">🚫 Día no laborable: ${esc(diaInfo.motivo)}</div>`;
     return;
   }
   // Usar horarios configurados de la sede (si existen)
@@ -3126,8 +3156,8 @@ async function renderRendimiento(){
       <div style="background:#fff;border-radius:12px;border:1px solid var(--border);padding:16px 20px;margin-bottom:10px">
         <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'grid':'none'">
           <div style="display:flex;align-items:center;gap:10px">
-            <div style="width:34px;height:34px;border-radius:8px;background:var(--primary-xlight);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--primary-dark)">${sede.alias?.substring(0,2)}</div>
-            <div><div style="font-size:14px;font-weight:600;color:var(--text-primary)">${sede.nombre}</div><div style="font-size:11.5px;color:var(--text-secondary)">${sede.email}</div></div>
+            <div style="width:34px;height:34px;border-radius:8px;background:var(--primary-xlight);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--primary-dark)">${esc(sede.alias?.substring(0,2)||'')}</div>
+            <div><div style="font-size:14px;font-weight:600;color:var(--text-primary)">${esc(sede.nombre)}</div><div style="font-size:11.5px;color:var(--text-secondary)">${esc(sede.email)}</div></div>
           </div>
           <div style="display:flex;gap:16px;font-size:12.5px">
             <span style="color:var(--text-secondary)">${turnos} turnos</span>
@@ -3170,8 +3200,8 @@ async function renderPanelControl(){
     return `<div style="background:#fff;border-radius:10px;border:1px solid var(--border);padding:14px 16px;margin-bottom:8px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
         <div style="display:flex;align-items:center;gap:8px">
-          <span style="background:var(--primary-xlight);color:var(--primary-dark);font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px">${s.sedes?.nombre||'—'}</span>
-          <span style="font-size:13px;font-weight:600;color:var(--text-primary)">${tipos[s.tipo]||s.tipo}</span>
+          <span style="background:var(--primary-xlight);color:var(--primary-dark);font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px">${esc(s.sedes?.nombre||'—')}</span>
+          <span style="font-size:13px;font-weight:600;color:var(--text-primary)">${esc(tipos[s.tipo]||s.tipo)}</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
           <span style="background:${stCol[s.estado]};color:${stTx[s.estado]};font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px">${s.estado}</span>
@@ -3179,7 +3209,7 @@ async function renderPanelControl(){
         </div>
       </div>
       <div style="font-size:12.5px;color:var(--text-secondary);background:var(--primary-xlight);border-radius:6px;padding:8px 10px;margin-bottom:${s.estado==='pendiente'?10:0}px">
-        ${Object.entries(s.datos||{}).map(([k,v])=>`<div><strong>${k}:</strong> ${v}</div>`).join('')}
+        ${Object.entries(s.datos||{}).map(([k,v])=>`<div><strong>${esc(k)}:</strong> ${esc(v)}</div>`).join('')}
       </div>
       ${s.estado==='pendiente'?`<div style="display:flex;gap:8px">
         <button class="btn btn-primary btn-sm" onclick="aprobarSolAdmin('${s.id}')">✓ Aprobar</button>
@@ -3234,13 +3264,13 @@ function renderMembresiaCard(s){
   const est=s.estado_membresia||'activa';
   return `<div style="background:#fff;border-radius:10px;border:1px solid var(--border);padding:14px 16px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:12px">
     <div>
-      <div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${s.nombre}</div>
+      <div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">${esc(s.nombre)}</div>
       <div style="font-size:11.5px;color:var(--text-secondary);margin-top:3px">
-        Plan: ${s.plan||'—'} · $${(s.monto_mensual||0).toLocaleString('es-AR')}/mes · Próximo pago: ${s.proximo_pago?new Date(s.proximo_pago+'T00:00').toLocaleDateString('es-AR'):'—'}
+        Plan: ${esc(s.plan||'—')} · $${(s.monto_mensual||0).toLocaleString('es-AR')}/mes · Próximo pago: ${s.proximo_pago?new Date(s.proximo_pago+'T00:00').toLocaleDateString('es-AR'):'—'}
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-      <span style="background:${estCol[est]};color:${estTx[est]};font-size:10px;font-weight:600;padding:3px 9px;border-radius:20px">${est}</span>
+      <span style="background:${estCol[est]};color:${estTx[est]};font-size:10px;font-weight:600;padding:3px 9px;border-radius:20px">${esc(est)}</span>
       <button class="act-btn" onclick="openMembresiaModal('${s.id}')" title="Editar"><svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
     </div>
   </div>`;
@@ -3571,7 +3601,7 @@ function openEditProfile(){
   if(hf)hf.value=currentSede.horario_fin||'20:00';
   // Logo preview
   const prev=document.getElementById('epLogoPreview');
-  if(currentSede.logo_url){prev.innerHTML=`<img src="${currentSede.logo_url}">`;}
+  if(currentSede.logo_url){prev.innerHTML=`<img src="${esc(currentSede.logo_url)}">`;}
   else{prev.innerHTML='📷';}
   _epLogoFile=null;
   document.getElementById('moEditProfile').classList.add('open');
